@@ -15,7 +15,8 @@ mkdir -p "${RUNTIME_DIR}"
 selected_card=""
 selected_render=""
 selected_pci=""
-selected_reason="fallback"
+selected_reason="none"
+wlr_pin=""
 
 find_render_for_card() {
     local card_path="$1"
@@ -36,27 +37,41 @@ find_render_for_card() {
     return 1
 }
 
-# Pass 1: find card with an actively connected display output
-for card_sys in /sys/class/drm/card[0-9]*; do
-    [ -d "${card_sys}" ] || continue
-    card_name="$(basename "${card_sys}")"
-    case "${card_name}" in
-        *-*) continue ;;
-    esac
+scan_connected_card() {
+    local card_sys card_name status_file
+    for card_sys in /sys/class/drm/card[0-9]*; do
+        [ -d "${card_sys}" ] || continue
+        card_name="$(basename "${card_sys}")"
+        case "${card_name}" in
+            *-*) continue ;;
+        esac
 
-    for status_file in "${card_sys}/${card_name}-"*/status; do
-        [ -f "${status_file}" ] || continue
-        if grep -qx "connected" "${status_file}" 2>/dev/null; then
-            selected_card="/dev/dri/${card_name}"
-            selected_pci="$(basename "$(readlink -f "${card_sys}/device" 2>/dev/null || echo unknown)")"
-            selected_render="$(find_render_for_card "${card_sys}" || true)"
-            selected_reason="connected-output:$(basename "$(dirname "${status_file}")")"
-            break 2
-        fi
+        for status_file in "${card_sys}/${card_name}-"*/status; do
+            [ -f "${status_file}" ] || continue
+            if grep -qx "connected" "${status_file}" 2>/dev/null; then
+                selected_card="/dev/dri/${card_name}"
+                selected_pci="$(basename "$(readlink -f "${card_sys}/device" 2>/dev/null || echo unknown)")"
+                selected_render="$(find_render_for_card "${card_sys}" || true)"
+                selected_reason="connected-output:$(basename "$(dirname "${status_file}")")"
+                if [ -e "${selected_card}" ]; then
+                    wlr_pin="${selected_card}"
+                fi
+                return 0
+            fi
+        done
     done
+    return 1
+}
+
+# Wait briefly for amdgpu / udev DRM devices to settle during live USB boot
+for _ in $(seq 1 8); do
+    if scan_connected_card; then
+        break
+    fi
+    sleep 1
 done
 
-# Pass 2: fallback for headless SSH boot
+# Fallback for headless SSH boot (do NOT emit WLR_DRM_DEVICES on headless fallback)
 if [ -z "${selected_card}" ]; then
     for card_sys in /sys/class/drm/card[0-9]*; do
         [ -d "${card_sys}" ] || continue
@@ -72,21 +87,22 @@ if [ -z "${selected_card}" ]; then
     done
 fi
 
-# Pass 3: fallback render node if sysfs match did not yield one
 if [ -z "${selected_render}" ] && [ -e /dev/dri/renderD128 ]; then
     selected_render="/dev/dri/renderD128"
 fi
 
-cat > "${ENV_FILE}" <<EOF
-TRASHCAN_DRM_CARD="${selected_card}"
-TRASHCAN_DRM_RENDER="${selected_render}"
-TRASHCAN_PCI_ADDR="${selected_pci}"
-TRASHCAN_GPU_REASON="${selected_reason}"
-WLR_DRM_DEVICES="${selected_card}"
-EOF
+{
+    echo "TRASHCAN_DRM_CARD=\"${selected_card}\""
+    echo "TRASHCAN_DRM_RENDER=\"${selected_render}\""
+    echo "TRASHCAN_PCI_ADDR=\"${selected_pci}\""
+    echo "TRASHCAN_GPU_REASON=\"${selected_reason}\""
+    if [ -n "${wlr_pin}" ]; then
+        echo "WLR_DRM_DEVICES=\"${wlr_pin}\""
+    fi
+} > "${ENV_FILE}"
 chmod 0644 "${ENV_FILE}"
 
-echo "[trashcan-gpu-bind] card=${selected_card:-none} render=${selected_render:-none} pci=${selected_pci:-none} reason=${selected_reason}"
+echo "[trashcan-gpu-bind] card=${selected_card:-none} render=${selected_render:-none} pci=${selected_pci:-none} wlr_pin=${wlr_pin:-auto} reason=${selected_reason}"
 
 # Update Waydroid config & LXC render node binding if Waydroid is initialized
 if [ -n "${selected_render}" ] && [ -f "${WAYDROID_CFG}" ]; then

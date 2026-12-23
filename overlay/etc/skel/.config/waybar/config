@@ -5,6 +5,7 @@
     "spacing": 6,
     "modules-left": [
         "custom/launcher",
+        "custom/install",
         "wlr/taskbar"
     ],
     "modules-center": [
@@ -24,6 +25,11 @@
         "format": "Apps",
         "tooltip-format": "Open application launcher (Super+D)",
         "on-click": "fuzzel"
+    },
+    "custom/install": {
+        "format": "Install SSD",
+        "tooltip-format": "Install TrashCan OS onto the Mac Pro internal SSD",
+        "on-click": "foot -e sh -c 'sudo /opt/trashcan-os/scripts/install-to-disk.sh; echo; read -r _'"
     },
     "wlr/taskbar": {
         "format": "{icon} {title:.20}",

@@ -27,7 +27,10 @@ echo '### DMESG (AMDGPU / RADEON / APPLESMC / AUDIO / BINDER) ###'
 (sudo -n dmesg 2>/dev/null || dmesg 2>/dev/null || echo 'dmesg unavailable without sudo') | grep -iE 'amdgpu|radeon|tahiti|applesmc|snd_hda|cirrus|binder|brcm' | tail -n 120
 echo ''
 echo '### SYSTEMD JOURNALS ###'
-journalctl -u trashcan-gpu-bind -u waydroid-container -u mbpfan -u greetd --no-pager -n $JournalLines 2>&1 || true
+journalctl -u trashcan-gpu-bind -u waydroid-container -u mbpfan -u lightdm -u seatd --no-pager -n $JournalLines 2>&1 || true
+echo ''
+echo '### SESSION LOGS ###'
+tail -n 40 /tmp/trashcan-session-*.log /tmp/trashcan-dedicated-*.log 2>/dev/null || echo 'no session logs yet'
 "@
 
 $output = & ssh $Target $remoteCmd 2>&1

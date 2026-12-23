@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=TrashCan Desktop (Labwc + Android)
+Comment=Lightweight Wayland desktop with resizable Waydroid Android windows
+Exec=/usr/local/bin/trashcan-session-desktop
+TryExec=/usr/bin/labwc
+Type=Application
+DesktopNames=wlroots

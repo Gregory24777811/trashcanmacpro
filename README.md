@@ -14,7 +14,7 @@ Reusable hardware profiles (`profiles/macpro61-d700.conf` and `profiles/generic-
 | Mode | Stack | Experience |
 | --- | --- | --- |
 | **Desktop Mode** *(Default)* | `labwc` + `waybar` + `fuzzel` + `foot` + `thunar` + **Waydroid Multi-Window** | Full mouse-and-keyboard desktop (~200 MB host RAM overhead). Each Android APK opens in its own resizable window alongside native Linux apps. |
-| **Dedicated Mode** *(Switchable)* | `cage` + **Waydroid Full-UI** | SteamOS-style pure fullscreen Android session selectable from the login screen (`greetd` + `gtkgreet`) or toggled from Desktop Mode via the taskbar `Android` button / `Super+A`. |
+| **Dedicated Mode** *(Switchable)* | `cage` + **Waydroid Full-UI** | SteamOS-style pure fullscreen Android session selectable from the **LightDM** login screen (`Dedicated Android Mode`) or toggled from Desktop Mode via the taskbar `Android` button / `Super+A`. |
 
 ---
 
@@ -56,7 +56,7 @@ If your Windows PC doesn't have WSL2/Docker virtualization enabled, push this re
 3. Plug the USB into the Mac Pro, hold **Option (`⌥`)** at power-on, and select **`EFI Boot`**.
    - **Auto-login live desktop:** boots straight into **Desktop Mode** as user **`trashcan`** (password **`trashcan`**, passwordless `sudo`).
    - **Built-in Mac Pro Wi-Fi:** includes `broadcom-sta-dkms` (`wl`) for the BCM4360 (`14e4:43a0`) card—click the NetworkManager tray icon to join your Wi-Fi!
-   - **Install to internal SSD:** right-click the desktop (or launch from `fuzzel`) and click **Install TrashCan OS to SSD**—or SSH in (`ssh trashcan@trashcanos.local`) and run `sudo bash /opt/trashcan-os/scripts/install-to-disk.sh`.
+   - **Install to internal SSD:** click the gold **Install SSD** button on the bottom taskbar (or right-click the desktop → **Install TrashCan OS to SSD**), or SSH in (`ssh trashcan@trashcanos.local`) and run `sudo bash /opt/trashcan-os/scripts/install-to-disk.sh`.
 4. After rebooting from the internal SSD, finish optional runtimes:
    ```bash
    sudo /usr/local/bin/trashcan-waydroid-setup

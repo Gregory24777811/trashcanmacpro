@@ -208,7 +208,8 @@ update-grub
 update-initramfs -u -k all
 
 # Re-enable key services on the installed system (preserving SSH/Wi-Fi remote access)
-systemctl enable trashcan-gpu-bind.service NetworkManager.service avahi-daemon.service greetd.service cylintlyne-worker.service || true
+systemctl set-default graphical.target || true
+systemctl enable trashcan-gpu-bind.service seatd.service NetworkManager.service avahi-daemon.service lightdm.service cylintlyne-worker.service || true
 systemctl enable ssh.service || systemctl enable sshd.service || true
 if [ -f /etc/mbpfan.conf ]; then
     systemctl enable mbpfan.service || true

@@ -1,7 +1,12 @@
 # Labwc autostart for TrashCan OS Desktop Mode
 
-# Wallpaper (solid dark slate — zero RAM overhead)
-swaybg -c '#0d1117' >/dev/null 2>&1 &
+# Wallpaper (distinct deep slate-blue so graphical boot is unmistakable)
+swaybg -c '#161f2e' >/dev/null 2>&1 &
+
+# Polkit authentication agent for Wi-Fi / Bluetooth GUI dialogs
+if [ -x /usr/bin/lxpolkit ]; then
+    lxpolkit >/dev/null 2>&1 &
+fi
 
 # Panel / taskbar
 waybar >/dev/null 2>&1 &

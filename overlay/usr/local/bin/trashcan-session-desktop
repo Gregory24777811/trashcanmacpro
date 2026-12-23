@@ -1,11 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+LOG_FILE="/tmp/trashcan-session-${USER:-user}.log"
+exec >> "${LOG_FILE}" 2>&1
+echo "=== [$(date -Is)] Starting TrashCan OS Desktop Mode ==="
+
 # Load GPU pinning discovered by trashcan-gpu-bind.service
+unset WLR_DRM_DEVICES
 if [ -r /run/trashcan-os/gpu.env ]; then
     # shellcheck disable=SC1091
     . /run/trashcan-os/gpu.env
-    export WLR_DRM_DEVICES TRASHCAN_DRM_CARD TRASHCAN_DRM_RENDER
+    export TRASHCAN_DRM_CARD TRASHCAN_DRM_RENDER
+    if [ -n "${WLR_DRM_DEVICES:-}" ] && [ -e "${WLR_DRM_DEVICES}" ]; then
+        export WLR_DRM_DEVICES
+    else
+        unset WLR_DRM_DEVICES
+    fi
+fi
+
+# Ensure XDG_RUNTIME_DIR exists even if PAM logind did not populate it
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR}" ]; then
+    export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)"
+    mkdir -p "${XDG_RUNTIME_DIR}"
+    chmod 0700 "${XDG_RUNTIME_DIR}"
 fi
 
 export XDG_SESSION_TYPE=wayland
@@ -14,9 +31,31 @@ export MOZ_ENABLE_WAYLAND=1
 export QT_QPA_PLATFORM=wayland
 export SDL_VIDEODRIVER=wayland
 export GDK_BACKEND=wayland
+export WLR_RENDERER_ALLOW_SOFTWARE=1
 
 if command -v waydroid >/dev/null 2>&1 && [ -f /var/lib/waydroid/waydroid.cfg ]; then
     waydroid prop set persist.waydroid.multi_windows true >/dev/null 2>&1 || true
 fi
 
+run_labwc() {
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
+        dbus-run-session -- labwc
+    else
+        labwc
+    fi
+}
+
+# Launch labwc; if a pinned DRM card fails on boot, immediately retry with wlroots auto-discovery
+if [ -n "${WLR_DRM_DEVICES:-}" ]; then
+    echo "Launching labwc with WLR_DRM_DEVICES=${WLR_DRM_DEVICES}"
+    if run_labwc; then
+        exit 0
+    fi
+    echo "Pinned WLR_DRM_DEVICES failed; retrying labwc with auto DRM discovery..."
+    unset WLR_DRM_DEVICES
+fi
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
+    exec dbus-run-session -- labwc
+fi
 exec labwc

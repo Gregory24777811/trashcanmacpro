@@ -94,6 +94,16 @@ else
 fi
 command -v adb >/dev/null 2>&1 && adb --version 2>&1 | head -n 1 || echo "adb not installed"
 
+section "Display Manager & Session Logs"
+echo "default target: $(systemctl get-default 2>&1 || true)"
+systemctl is-active lightdm seatd 2>&1 | paste -sd ' ' - || true
+for log in /tmp/trashcan-session-*.log /tmp/trashcan-dedicated-*.log; do
+    if [ -f "${log}" ]; then
+        echo "--- ${log} ---"
+        tail -n 20 "${log}"
+    fi
+done
+
 section "Remote Access (SSH & mDNS)"
 systemctl is-active ssh sshd avahi-daemon NetworkManager 2>&1 | paste -sd ' ' - || true
 ip -4 -br addr show 2>/dev/null || true

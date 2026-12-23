@@ -53,7 +53,7 @@ lb config \
     --linux-flavours amd64 \
     --iso-application "TrashCan OS" \
     --iso-volume "TRASHCANOS" \
-    --bootappend-live "boot=live components quiet ${KERNEL_CMDLINE_EXTRA} hostname=${HOSTNAME_VAL} username=${TARGET_USER}"
+    --bootappend-live "boot=live components quiet nottyautologin ${KERNEL_CMDLINE_EXTRA} hostname=${HOSTNAME_VAL} username=${TARGET_USER}"
 
 # Package list for live image + install-to-disk target
 mkdir -p config/package-lists
@@ -72,11 +72,26 @@ rsync
 pciutils
 sudo
 
-# Minimal Wayland desktop + Dual-Mode greeter
+# Minimal Wayland desktop + LightDM display manager + required session/font/EGL stack
 labwc
 cage
-greetd
-gtkgreet
+lightdm
+lightdm-gtk-greeter
+xserver-xorg-core
+xserver-xorg-video-amdgpu
+libpam-systemd
+dbus-user-session
+dbus-x11
+seatd
+polkitd
+lxpolkit
+fonts-dejavu-core
+adwaita-icon-theme
+hicolor-icon-theme
+libegl-mesa0
+libgbm1
+libgl1
+libgles2
 waybar
 fuzzel
 foot
@@ -181,16 +196,23 @@ if [ -f /etc/trashcan-os/remote.env ]; then
     fi
 fi
 
-# Ensure default live user exists with passwordless sudo, desktop defaults, and hardware groups
+# Ensure default live user exists with passwordless sudo, desktop defaults, and hardware/session groups
 LIVE_USER="${TARGET_USER:-trashcan}"
+for grp in seat autologin nopasswdlogin; do
+    groupadd -f "${grp}"
+done
 if ! id -u "${LIVE_USER}" >/dev/null 2>&1; then
-    useradd -m -s /bin/bash -G sudo,video,render,audio,netdev,bluetooth "${LIVE_USER}"
+    useradd -m -s /bin/bash -G sudo,video,render,audio,netdev,bluetooth,seat,autologin,nopasswdlogin "${LIVE_USER}"
 else
-    usermod -aG sudo,video,render,audio,netdev,bluetooth "${LIVE_USER}"
+    usermod -aG sudo,video,render,audio,netdev,bluetooth,seat,autologin,nopasswdlogin "${LIVE_USER}"
 fi
 echo "${LIVE_USER}:${TARGET_PASSWORD:-trashcan}" | chpasswd
 echo "${LIVE_USER} ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/trashcan-nopasswd
 chmod 0440 /etc/sudoers.d/trashcan-nopasswd
+
+if [ -f /etc/lightdm/lightdm.conf.d/50-trashcan-os.conf ]; then
+    sed -i "s/^autologin-user=.*/autologin-user=${LIVE_USER}/" /etc/lightdm/lightdm.conf.d/50-trashcan-os.conf
+fi
 
 USER_HOME="$(getent passwd "${LIVE_USER}" | cut -d: -f6)"
 mkdir -p "${USER_HOME}/.config"
@@ -214,7 +236,8 @@ if command -v dkms >/dev/null 2>&1; then
 fi
 update-initramfs -u -k all || true
 
-systemctl enable trashcan-gpu-bind.service NetworkManager.service bluetooth.service avahi-daemon.service greetd.service cylintlyne-worker.service || true
+systemctl set-default graphical.target
+systemctl enable trashcan-gpu-bind.service seatd.service NetworkManager.service bluetooth.service avahi-daemon.service lightdm.service cylintlyne-worker.service
 systemctl enable ssh.service || systemctl enable sshd.service || true
 if [ -f /etc/mbpfan.conf ]; then
     systemctl enable mbpfan.service || true
@@ -222,6 +245,35 @@ fi
 if [ -f /etc/trashcan-os/remote.env ]; then
     systemctl enable trashcan-firstboot-wifi.service || true
 fi
+
+# Strict chroot self-test: never publish an ISO missing desktop/GPU/session essentials
+echo "=== Running TrashCan OS ISO chroot self-test ==="
+for bin in labwc cage lightdm waybar fuzzel foot dbus-run-session ffmpeg javac; do
+    if ! command -v "${bin}" >/dev/null 2>&1; then
+        echo "[SELF-TEST FAIL] Missing required binary: ${bin}" >&2
+        exit 1
+    fi
+done
+for req in \
+    /usr/share/wayland-sessions/trashcan-desktop.desktop \
+    /usr/share/wayland-sessions/trashcan-dedicated.desktop \
+    /etc/lightdm/lightdm.conf.d/50-trashcan-os.conf \
+    /usr/local/bin/trashcan-session-desktop \
+    /usr/local/bin/trashcan-session-dedicated; do
+    if [ ! -e "${req}" ]; then
+        echo "[SELF-TEST FAIL] Missing required file: ${req}" >&2
+        exit 1
+    fi
+done
+if [ -f /etc/modprobe.d/amdgpu-d700.conf ] && [ ! -f /lib/firmware/amdgpu/tahiti_pfp.bin ]; then
+    echo "[SELF-TEST FAIL] Missing /lib/firmware/amdgpu/tahiti_pfp.bin for FirePro D700" >&2
+    exit 1
+fi
+if [ "$(systemctl is-enabled lightdm.service 2>/dev/null || true)" != "enabled" ]; then
+    echo "[SELF-TEST FAIL] lightdm.service is not enabled" >&2
+    exit 1
+fi
+echo "[SELF-TEST OK] LightDM, Wayland sessions, core binaries, and firmware verified."
 HOOK_EOF
 chmod +x config/hooks/live/0100-trashcan-setup.hook.chroot
 

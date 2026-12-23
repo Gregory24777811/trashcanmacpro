@@ -2,7 +2,7 @@
 Description=TrashCan OS Display GPU Discovery and Waydroid Render Node Pinning
 After=systemd-udev-settle.service local-fs.target
 Wants=systemd-udev-settle.service
-Before=greetd.service waydroid-container.service
+Before=lightdm.service waydroid-container.service
 
 [Service]
 Type=oneshot

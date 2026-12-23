@@ -7,7 +7,6 @@ import json
 import re
 import subprocess
 import sys
-import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -26,9 +25,10 @@ EXPECTED_FILES = [
     "overlay/etc/modprobe.d/broadcom-blacklist.conf",
     "overlay/etc/modules-load.d/trashcan-os.conf",
     "overlay/etc/mbpfan.conf",
-    "overlay/etc/greetd/config.toml",
-    "overlay/etc/greetd/environments",
-    "overlay/etc/greetd/gtkgreet.css",
+    "overlay/etc/lightdm/lightdm.conf.d/50-trashcan-os.conf",
+    "overlay/etc/lightdm/lightdm-gtk-greeter.conf",
+    "overlay/usr/share/wayland-sessions/trashcan-desktop.desktop",
+    "overlay/usr/share/wayland-sessions/trashcan-dedicated.desktop",
     "overlay/etc/systemd/system/trashcan-gpu-bind.service",
     "overlay/etc/systemd/system/trashcan-firstboot-wifi.service",
     "overlay/etc/systemd/system/cylintlyne-worker.service",
@@ -87,7 +87,6 @@ LF_EXTENSIONS = {
 LF_EXACT = {
     "overlay/etc/skel/.config/labwc/autostart",
     "overlay/etc/skel/.config/waybar/config",
-    "overlay/etc/greetd/environments",
     "iso/Dockerfile",
 }
 
@@ -127,12 +126,6 @@ def check_syntax(errors: list[str]) -> None:
         except ET.ParseError as exc:
             fail(errors, f"Invalid XML in {rel}: {exc}")
 
-    # TOML
-    try:
-        tomllib.loads((ROOT / "overlay/etc/greetd/config.toml").read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as exc:
-        fail(errors, f"Invalid TOML in greetd/config.toml: {exc}")
-
     # JSON
     try:
         json.loads((ROOT / "overlay/etc/skel/.config/waybar/config").read_text(encoding="utf-8"))
@@ -142,6 +135,10 @@ def check_syntax(errors: list[str]) -> None:
     # INI-style configs (.conf, .ini, .service, .desktop)
     ini_files = [
         "overlay/etc/mbpfan.conf",
+        "overlay/etc/lightdm/lightdm.conf.d/50-trashcan-os.conf",
+        "overlay/etc/lightdm/lightdm-gtk-greeter.conf",
+        "overlay/usr/share/wayland-sessions/trashcan-desktop.desktop",
+        "overlay/usr/share/wayland-sessions/trashcan-dedicated.desktop",
         "overlay/etc/skel/.config/fuzzel/fuzzel.ini",
         "overlay/etc/systemd/system/trashcan-gpu-bind.service",
         "overlay/etc/systemd/system/trashcan-firstboot-wifi.service",
@@ -166,7 +163,8 @@ def check_syntax(errors: list[str]) -> None:
 
 def check_cross_references(errors: list[str]) -> None:
     ref_sources = [
-        ROOT / "overlay/etc/greetd/environments",
+        ROOT / "overlay/usr/share/wayland-sessions/trashcan-desktop.desktop",
+        ROOT / "overlay/usr/share/wayland-sessions/trashcan-dedicated.desktop",
         ROOT / "overlay/etc/systemd/system/trashcan-gpu-bind.service",
         ROOT / "overlay/etc/systemd/system/trashcan-firstboot-wifi.service",
         ROOT / "overlay/etc/systemd/system/cylintlyne-worker.service",
@@ -287,6 +285,9 @@ def check_workflow_and_livebuild(errors: list[str]) -> None:
         fail(errors, "iso/build-iso.sh still contains singular '--architecture amd64'")
     if '--bootloaders "grub-pc,grub-efi"' not in build_iso_text:
         fail(errors, "iso/build-iso.sh should pass '--bootloaders \"grub-pc,grub-efi\"'")
+    for required in ("nottyautologin", "libpam-systemd", "lightdm", "dbus-user-session", "seatd"):
+        if required not in build_iso_text:
+            fail(errors, f"iso/build-iso.sh missing required live desktop token: {required}")
     print("[OK] Validated GitHub Actions workflow and live-build flags")
 
 

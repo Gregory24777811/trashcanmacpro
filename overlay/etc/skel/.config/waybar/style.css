@@ -13,6 +13,7 @@ window#waybar {
 }
 
 #custom-launcher,
+#custom-install,
 #custom-android,
 #custom-display,
 #custom-power,
@@ -34,6 +35,13 @@ window#waybar {
     color: #ffffff;
     font-weight: bold;
     padding: 0 14px;
+}
+
+#custom-install {
+    background-color: #9e6a03;
+    color: #ffffff;
+    font-weight: bold;
+    padding: 0 12px;
 }
 
 #custom-android {

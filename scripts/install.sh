@@ -123,7 +123,11 @@ fi
 
 # 2. Install base desktop, audio, networking, remote debug & Waydroid deps
 BASE_PACKAGES=(
-    labwc cage greetd gtkgreet waybar fuzzel foot thunar
+    labwc cage lightdm lightdm-gtk-greeter xserver-xorg-core xserver-xorg-video-amdgpu
+    libpam-systemd dbus-user-session dbus-x11 seatd polkitd lxpolkit
+    fonts-dejavu-core adwaita-icon-theme hicolor-icon-theme
+    libegl-mesa0 libgbm1 libgl1 libgles2
+    waybar fuzzel foot thunar
     mako-notifier swaybg wlr-randr grim slurp wl-clipboard zenity
     pipewire pipewire-pulse wireplumber pavucontrol
     network-manager network-manager-gnome bluez blueman
@@ -169,10 +173,16 @@ fi
 if [ "${DRY_RUN}" = "true" ]; then
     echo "[dry-run] Ensure user ${TARGET_USER} exists in sudo,video,render,audio,netdev,bluetooth"
 else
+    for grp in seat autologin nopasswdlogin; do
+        groupadd -f "${grp}"
+    done
     if ! id -u "${TARGET_USER}" >/dev/null 2>&1; then
-        useradd -m -s /bin/bash -G sudo,video,render,audio,netdev,bluetooth "${TARGET_USER}"
+        useradd -m -s /bin/bash -G sudo,video,render,audio,netdev,bluetooth,seat,autologin,nopasswdlogin "${TARGET_USER}"
     else
-        usermod -aG sudo,video,render,audio,netdev,bluetooth "${TARGET_USER}"
+        usermod -aG sudo,video,render,audio,netdev,bluetooth,seat,autologin,nopasswdlogin "${TARGET_USER}"
+    fi
+    if [ -f /etc/lightdm/lightdm.conf.d/50-trashcan-os.conf ]; then
+        sed -i "s/^autologin-user=.*/autologin-user=${TARGET_USER}/" /etc/lightdm/lightdm.conf.d/50-trashcan-os.conf
     fi
     USER_HOME="$(getent passwd "${TARGET_USER}" | cut -d: -f6)"
     mkdir -p "${USER_HOME}/.config"
@@ -260,7 +270,8 @@ fi
 
 # 8. Enable core systemd services
 run systemctl daemon-reload
-for svc in trashcan-gpu-bind.service NetworkManager.service bluetooth.service avahi-daemon.service greetd.service cylintlyne-worker.service; do
+run systemctl set-default graphical.target
+for svc in trashcan-gpu-bind.service seatd.service NetworkManager.service bluetooth.service avahi-daemon.service lightdm.service cylintlyne-worker.service; do
     run systemctl enable "${svc}"
 done
 run systemctl enable ssh.service || run systemctl enable sshd.service || true

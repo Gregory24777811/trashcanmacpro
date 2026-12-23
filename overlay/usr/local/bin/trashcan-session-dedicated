@@ -1,18 +1,38 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+LOG_FILE="/tmp/trashcan-dedicated-${USER:-user}.log"
+exec >> "${LOG_FILE}" 2>&1
+echo "=== [$(date -Is)] Starting TrashCan OS Dedicated Android Mode ==="
+
 # Dedicated Mode: pure fullscreen Waydroid session inside Cage (zero desktop overhead)
+unset WLR_DRM_DEVICES
 if [ -r /run/trashcan-os/gpu.env ]; then
     # shellcheck disable=SC1091
     . /run/trashcan-os/gpu.env
-    export WLR_DRM_DEVICES TRASHCAN_DRM_CARD TRASHCAN_DRM_RENDER
+    export TRASHCAN_DRM_CARD TRASHCAN_DRM_RENDER
+    if [ -n "${WLR_DRM_DEVICES:-}" ] && [ -e "${WLR_DRM_DEVICES}" ]; then
+        export WLR_DRM_DEVICES
+    else
+        unset WLR_DRM_DEVICES
+    fi
+fi
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR}" ]; then
+    export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)"
+    mkdir -p "${XDG_RUNTIME_DIR}"
+    chmod 0700 "${XDG_RUNTIME_DIR}"
 fi
 
 export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=cage
+export WLR_RENDERER_ALLOW_SOFTWARE=1
 
 if command -v waydroid >/dev/null 2>&1 && [ -f /var/lib/waydroid/waydroid.cfg ]; then
     waydroid prop set persist.waydroid.multi_windows false >/dev/null 2>&1 || true
 fi
 
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
+    exec dbus-run-session -- cage -s -- /usr/local/bin/trashcan-waydroid-fullui
+fi
 exec cage -s -- /usr/local/bin/trashcan-waydroid-fullui

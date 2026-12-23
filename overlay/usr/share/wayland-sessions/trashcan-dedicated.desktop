@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Dedicated Android Mode (Fullscreen)
+Comment=Pure fullscreen Waydroid Android interface via Cage
+Exec=/usr/local/bin/trashcan-session-dedicated
+TryExec=/usr/bin/cage
+Type=Application
+DesktopNames=cage
