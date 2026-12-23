@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Print the Google Services Framework (GSF) Android ID needed for one-time
+# Google Play device certification when using Waydroid GAPPS images.
+
+if ! command -v waydroid >/dev/null 2>&1; then
+    echo "waydroid is not installed." >&2
+    exit 1
+fi
+
+echo "Querying Waydroid container for Google Services Framework android_id..."
+ANDROID_ID="$(sudo waydroid shell -- sh -c 'sqlite3 /data/data/com.google.android.gsf/databases/gservices.db "select value from main where name = \"android_id\";"' 2>/dev/null | tr -d '\r\n' || true)"
+
+if [ -z "${ANDROID_ID}" ]; then
+    cat <<'EOF' >&2
+Could not retrieve android_id yet.
+Make sure Waydroid has started at least once and Google Play Services initialized:
+  waydroid session start
+  waydroid show-full-ui
+Then wait ~30 seconds and re-run: trashcan-play-cert
+EOF
+    exit 1
+fi
+
+cat <<EOF
+Android ID (GSF): ${ANDROID_ID}
+
+Register this device once at:
+  https://www.google.com/android/uncertified
+
+After registering, restart the Waydroid session (or reboot) and wait a few minutes
+before signing in to the Google Play Store.
+EOF

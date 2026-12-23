@@ -1,0 +1,12 @@
+[terminal]
+vt = 1
+
+# Auto-login straight into Desktop Mode on first boot for zero-friction live USB UX.
+# Logging out (or clicking "Session") opens the graphical Desktop vs. Dedicated Mode switcher.
+[initial_session]
+command = "/usr/local/bin/trashcan-session-desktop"
+user = "trashcan"
+
+[default_session]
+command = "cage -s -- gtkgreet -l -s /etc/greetd/gtkgreet.css"
+user = "_greetd"

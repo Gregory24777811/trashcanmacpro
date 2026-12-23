@@ -1,0 +1,13 @@
+[Unit]
+Description=TrashCan OS First-Boot Wi-Fi Auto-Configuration
+After=NetworkManager.service
+Wants=NetworkManager.service
+ConditionPathExists=/etc/trashcan-os/remote.env
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/trashcan-firstboot-wifi
+
+[Install]
+WantedBy=multi-user.target

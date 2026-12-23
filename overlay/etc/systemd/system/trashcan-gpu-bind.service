@@ -1,0 +1,13 @@
+[Unit]
+Description=TrashCan OS Display GPU Discovery and Waydroid Render Node Pinning
+After=systemd-udev-settle.service local-fs.target
+Wants=systemd-udev-settle.service
+Before=greetd.service waydroid-container.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/trashcan-gpu-bind
+
+[Install]
+WantedBy=multi-user.target

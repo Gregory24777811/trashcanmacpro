@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Dedicated Mode: pure fullscreen Waydroid session inside Cage (zero desktop overhead)
+if [ -r /run/trashcan-os/gpu.env ]; then
+    # shellcheck disable=SC1091
+    . /run/trashcan-os/gpu.env
+    export WLR_DRM_DEVICES TRASHCAN_DRM_CARD TRASHCAN_DRM_RENDER
+fi
+
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=cage
+
+if command -v waydroid >/dev/null 2>&1 && [ -f /var/lib/waydroid/waydroid.cfg ]; then
+    waydroid prop set persist.waydroid.multi_windows false >/dev/null 2>&1 || true
+fi
+
+exec cage -s -- /usr/local/bin/trashcan-waydroid-fullui

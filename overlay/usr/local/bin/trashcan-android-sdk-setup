@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -x /opt/trashcan-os/scripts/setup-android-sdk.sh ]; then
+    exec /opt/trashcan-os/scripts/setup-android-sdk.sh "$@"
+fi
+
+echo "setup-android-sdk.sh not found at /opt/trashcan-os/scripts/setup-android-sdk.sh" >&2
+exit 1

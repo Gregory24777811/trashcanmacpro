@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Load GPU pinning discovered by trashcan-gpu-bind.service
+if [ -r /run/trashcan-os/gpu.env ]; then
+    # shellcheck disable=SC1091
+    . /run/trashcan-os/gpu.env
+    export WLR_DRM_DEVICES TRASHCAN_DRM_CARD TRASHCAN_DRM_RENDER
+fi
+
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=wlroots
+export MOZ_ENABLE_WAYLAND=1
+export QT_QPA_PLATFORM=wayland
+export SDL_VIDEODRIVER=wayland
+export GDK_BACKEND=wayland
+
+if command -v waydroid >/dev/null 2>&1 && [ -f /var/lib/waydroid/waydroid.cfg ]; then
+    waydroid prop set persist.waydroid.multi_windows true >/dev/null 2>&1 || true
+fi
+
+exec labwc

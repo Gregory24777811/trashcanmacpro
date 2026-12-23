@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: trashcan-android-mode [OPTION]
+
+Options:
+  --fullscreen         Switch Waydroid to full-UI mode and launch it
+  --multiwindow        Switch Waydroid to multi-window desktop integration mode
+  --toggle             Toggle between fullscreen and multi-window mode
+  --install-apk [PATH] Install an APK (opens GUI file picker if PATH omitted)
+  --status             Print Waydroid status and current window mode
+  -h, --help           Show this help
+EOF
+}
+
+require_waydroid() {
+    if ! command -v waydroid >/dev/null 2>&1 || [ ! -f /var/lib/waydroid/waydroid.cfg ]; then
+        echo "Waydroid is not initialized yet. Run: sudo /usr/local/bin/trashcan-waydroid-setup" >&2
+        exit 1
+    fi
+}
+
+restart_session_bg() {
+    waydroid session stop >/dev/null 2>&1 || true
+    sleep 1
+    nohup waydroid session start >/tmp/waydroid-session.log 2>&1 &
+    for _ in $(seq 1 30); do
+        if waydroid status 2>/dev/null | grep -q 'Session:[[:space:]]*RUNNING'; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 0
+}
+
+current_mode() {
+    waydroid prop get persist.waydroid.multi_windows 2>/dev/null | tr -d '[:space:]' || echo "unknown"
+}
+
+mode_fullscreen() {
+    require_waydroid
+    waydroid prop set persist.waydroid.multi_windows false
+    restart_session_bg
+    nohup waydroid show-full-ui >/tmp/waydroid-fullui.log 2>&1 &
+    echo "Switched Waydroid to fullscreen mode."
+}
+
+mode_multiwindow() {
+    require_waydroid
+    waydroid prop set persist.waydroid.multi_windows true
+    restart_session_bg
+    echo "Switched Waydroid to multi-window mode. Launch Android apps from Fuzzel."
+}
+
+mode_toggle() {
+    require_waydroid
+    local cur
+    cur="$(current_mode)"
+    if [ "${cur}" = "false" ]; then
+        mode_multiwindow
+    else
+        mode_fullscreen
+    fi
+}
+
+install_apk() {
+    require_waydroid
+    local apk="${1:-}"
+    if [ -z "${apk}" ]; then
+        if command -v zenity >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+            apk="$(zenity --file-selection --title='Select Android APK to Install' --file-filter='Android APK (*.apk) | *.apk' || true)"
+        else
+            echo "No APK path provided and no graphical session available." >&2
+            exit 1
+        fi
+    fi
+    [ -n "${apk}" ] || exit 0
+    if [ ! -f "${apk}" ]; then
+        echo "APK not found: ${apk}" >&2
+        exit 1
+    fi
+    if ! waydroid status 2>/dev/null | grep -q 'Session:[[:space:]]*RUNNING'; then
+        restart_session_bg
+    fi
+    waydroid app install "${apk}"
+    echo "Installed: ${apk}"
+}
+
+cmd="${1:---status}"
+case "${cmd}" in
+    --fullscreen) mode_fullscreen ;;
+    --multiwindow) mode_multiwindow ;;
+    --toggle) mode_toggle ;;
+    --install-apk) install_apk "${2:-}" ;;
+    --status)
+        require_waydroid
+        waydroid status
+        echo "multi_windows=$(current_mode)"
+        ;;
+    -h|--help) usage ;;
+    *)
+        usage >&2
+        exit 1
+        ;;
+esac

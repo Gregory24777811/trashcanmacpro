@@ -1,0 +1,13 @@
+# Local secrets / Wi-Fi credentials / SSH keys
+config/remote.env
+
+# ISO build outputs and working tree
+iso/work/
+iso/out/*.iso
+iso/out/*.sha256
+
+# Logs and caches
+logs/
+__pycache__/
+*.pyc
+.venv/

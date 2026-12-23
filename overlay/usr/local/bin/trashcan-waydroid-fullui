@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if ! command -v waydroid >/dev/null 2>&1 || [ ! -f /var/lib/waydroid/waydroid.cfg ]; then
+    echo "Waydroid is not initialized yet."
+    echo "Run: sudo /usr/local/bin/trashcan-waydroid-setup"
+    sleep 10
+    exit 1
+fi
+
+cleanup() {
+    waydroid session stop >/dev/null 2>&1 || true
+}
+trap cleanup EXIT INT TERM
+
+if ! waydroid status 2>/dev/null | grep -q 'Session:[[:space:]]*RUNNING'; then
+    waydroid session start >/tmp/waydroid-session.log 2>&1 &
+fi
+
+# Wait up to 45 seconds for the Waydroid container/session to report ready
+for _ in $(seq 1 45); do
+    if waydroid status 2>/dev/null | grep -q 'Session:[[:space:]]*RUNNING'; then
+        break
+    fi
+    sleep 1
+done
+
+exec waydroid show-full-ui

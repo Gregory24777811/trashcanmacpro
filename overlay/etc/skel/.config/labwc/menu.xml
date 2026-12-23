@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu>
+  <menu id="root-menu" label="TrashCan OS">
+    <item label="Launch Apps (Fuzzel)">
+      <action name="Execute" command="fuzzel" />
+    </item>
+    <item label="Terminal (Foot)">
+      <action name="Execute" command="foot" />
+    </item>
+    <item label="Files (Thunar)">
+      <action name="Execute" command="thunar" />
+    </item>
+    <separator />
+    <item label="Android Fullscreen Mode">
+      <action name="Execute" command="/usr/local/bin/trashcan-android-mode --fullscreen" />
+    </item>
+    <item label="Android Multi-Window Mode">
+      <action name="Execute" command="/usr/local/bin/trashcan-android-mode --multiwindow" />
+    </item>
+    <item label="Install Android APK">
+      <action name="Execute" command="/usr/local/bin/trashcan-android-mode --install-apk" />
+    </item>
+    <item label="Google Play Certification ID">
+      <action name="Execute" command="foot -e sh -c '/usr/local/bin/trashcan-play-cert; echo; read -p &quot;Press Enter to close...&quot; _'" />
+    </item>
+    <separator />
+    <item label="Display Settings">
+      <action name="Execute" command="sh -c 'command -v nwg-displays >/dev/null 2&gt;&amp;1 &amp;&amp; exec nwg-displays || exec foot -e sh -c &quot;wlr-randr; echo; read -p Press_Enter _&quot;'" />
+    </item>
+    <item label="Audio Settings">
+      <action name="Execute" command="pavucontrol" />
+    </item>
+    <item label="Hardware Diagnostics">
+      <action name="Execute" command="foot -e sh -c '/usr/local/bin/trashcan-diag; echo; read -p &quot;Press Enter to close...&quot; _'" />
+    </item>
+    <item label="Install TrashCan OS to SSD">
+      <action name="Execute" command="foot -e sh -c 'sudo /opt/trashcan-os/scripts/install-to-disk.sh; echo; read -p &quot;Press Enter to close...&quot; _'" />
+    </item>
+    <separator />
+    <item label="Switch Session / Logout">
+      <action name="Exit" />
+    </item>
+    <item label="Reboot">
+      <action name="Execute" command="systemctl reboot" />
+    </item>
+    <item label="Shutdown">
+      <action name="Execute" command="systemctl poweroff" />
+    </item>
+  </menu>
+</openbox_menu>

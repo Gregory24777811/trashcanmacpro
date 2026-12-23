@@ -1,0 +1,17 @@
+[Unit]
+Description=Cylintlyne 99 LAN Render Worker (SD-Turbo ONNX + FFmpeg)
+After=network-online.target trashcan-gpu-bind.service
+Wants=network-online.target
+ConditionPathExists=/opt/cylintlyne-worker/worker_node.py
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/cylintlyne-worker
+EnvironmentFile=-/run/trashcan-os/gpu.env
+EnvironmentFile=-/etc/trashcan-os/cylintlyne-worker.env
+ExecStart=/usr/local/bin/trashcan-cylintlyne-run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

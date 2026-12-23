@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -u
+
+section() {
+    echo ""
+    echo "=== $1 ==="
+}
+
+section "System Identity"
+hostnamectl 2>/dev/null || uname -a
+if [ -r /sys/class/dmi/id/product_name ]; then
+    echo "DMI Product: $(cat /sys/class/dmi/id/product_name)"
+fi
+echo "Kernel cmdline: $(cat /proc/cmdline)"
+
+section "PCI GPUs & Bound Kernel Drivers"
+if command -v lspci >/dev/null 2>&1; then
+    lspci -nnk | grep -A3 -E 'VGA|3D|Display' || echo "No GPU entries found"
+else
+    echo "lspci not installed"
+fi
+
+section "Tahiti (FirePro D700) Firmware Files"
+ls -1 /lib/firmware/amdgpu/tahiti_*.bin 2>/dev/null | head -n 12 || echo "Missing tahiti_*.bin in /lib/firmware/amdgpu/"
+
+section "DRM Devices & Connected Displays"
+ls -l /dev/dri/ 2>/dev/null || echo "No /dev/dri/"
+for s in /sys/class/drm/card*/card*-*/status; do
+    [ -f "${s}" ] || continue
+    echo "$(basename "$(dirname "${s}")"): $(cat "${s}")"
+done
+echo "--- /run/trashcan-os/gpu.env ---"
+cat /run/trashcan-os/gpu.env 2>/dev/null || echo "(not generated yet)"
+
+section "Vulkan Summary"
+if command -v vulkaninfo >/dev/null 2>&1; then
+    vulkaninfo --summary 2>&1 | head -n 35
+else
+    echo "vulkaninfo not installed"
+fi
+
+section "AppleSMC, Thermals & mbpfan"
+lsmod | grep -E '^(amdgpu|radeon|applesmc|coretemp|binder_linux)' || echo "None of tracked modules loaded"
+systemctl status mbpfan --no-pager -l 2>&1 | head -n 10 || true
+for f in /sys/devices/platform/applesmc.*/fan*_input /sys/devices/platform/applesmc.*/fan*_min /sys/devices/platform/applesmc.*/fan*_max; do
+    [ -f "${f}" ] && echo "$(basename "${f}"): $(cat "${f}")"
+done
+if command -v sensors >/dev/null 2>&1; then
+    sensors 2>&1 | head -n 25
+fi
+
+section "Binder IPC & Waydroid"
+ls -l /dev/binder* /dev/hwbinder /dev/vndbinder /dev/binderfs 2>/dev/null || echo "No binder devices found"
+if command -v waydroid >/dev/null 2>&1; then
+    waydroid status 2>&1 || true
+    echo "multi_windows=$(waydroid prop get persist.waydroid.multi_windows 2>/dev/null || echo unknown)"
+    grep -E '^drm_device' /var/lib/waydroid/waydroid.cfg 2>/dev/null || echo "drm_device not set"
+else
+    echo "waydroid not installed"
+fi
+
+section "Cylintlyne 99 Render Worker (Port 7861)"
+if command -v ffmpeg >/dev/null 2>&1; then
+    ffmpeg -version 2>&1 | head -n 1
+else
+    echo "ffmpeg not installed"
+fi
+if [ -f /opt/cylintlyne-worker/worker_node.py ]; then
+    echo "worker_node.py: present"
+else
+    echo "worker_node.py: missing (run sync-cylintlyne-worker.ps1 or trashcan-cylintlyne-setup --source <dir>)"
+fi
+if [ -d /opt/cylintlyne-worker/models/sd-turbo-onnx ]; then
+    echo "sd-turbo-onnx: present"
+else
+    echo "sd-turbo-onnx: missing"
+fi
+echo "cylintlyne-worker.service: $(systemctl is-active cylintlyne-worker 2>&1 || true)"
+curl -fsS --max-time 2 http://127.0.0.1:7861/ 2>/dev/null || ss -tln 2>/dev/null | grep ':7861' || echo "port 7861 not listening"
+echo "Worker URL: http://$(hostname).local:7861"
+
+section "Android SDK & APK Build Toolchain"
+if [ -r /etc/profile.d/trashcan-android-sdk.sh ]; then
+    # shellcheck disable=SC1091
+    . /etc/profile.d/trashcan-android-sdk.sh
+fi
+command -v javac >/dev/null 2>&1 && javac -version 2>&1 || echo "javac not installed"
+echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+if [ -n "${ANDROID_HOME:-}" ] && [ -x "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" ]; then
+    echo "sdkmanager: $("${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --version 2>/dev/null | head -n 1 || echo installed)"
+    ls -1d "${ANDROID_HOME}/build-tools/"* "${ANDROID_HOME}/platforms/"* 2>/dev/null || true
+else
+    echo "sdkmanager not installed (run: sudo /usr/local/bin/trashcan-android-sdk-setup)"
+fi
+command -v adb >/dev/null 2>&1 && adb --version 2>&1 | head -n 1 || echo "adb not installed"
+
+section "Remote Access (SSH & mDNS)"
+systemctl is-active ssh sshd avahi-daemon NetworkManager 2>&1 | paste -sd ' ' - || true
+ip -4 -br addr show 2>/dev/null || true
+echo "mDNS hostname: $(hostname).local"

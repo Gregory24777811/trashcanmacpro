@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=TrashCan OS Diagnostics
+Comment=Inspect dual FirePro D700 GPUs, Vulkan, thermals, Waydroid, and SSH
+Exec=foot -e sh -c '/usr/local/bin/trashcan-diag; echo; read -r _'
+Icon=utilities-terminal
+Terminal=false
+Type=Application
+Categories=System;Monitor;

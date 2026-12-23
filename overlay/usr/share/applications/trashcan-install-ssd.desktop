@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Install TrashCan OS to SSD
+Comment=Erase target internal SSD and install TrashCan OS with Apple EFI-safe GRUB
+Exec=foot -e sh -c 'sudo /opt/trashcan-os/scripts/install-to-disk.sh; echo; read -r _'
+Icon=drive-harddisk
+Terminal=false
+Type=Application
+Categories=System;

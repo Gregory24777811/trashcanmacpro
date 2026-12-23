@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -x /opt/trashcan-os/scripts/setup-waydroid.sh ]; then
+    exec /opt/trashcan-os/scripts/setup-waydroid.sh "$@"
+fi
+
+echo "setup-waydroid.sh not found at /opt/trashcan-os/scripts/setup-waydroid.sh" >&2
+exit 1

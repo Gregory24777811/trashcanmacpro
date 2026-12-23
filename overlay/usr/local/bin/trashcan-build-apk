@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_DIR="."
+VARIANT="debug"
+INSTALL_APK="true"
+
+usage() {
+    cat <<'EOF'
+Usage: trashcan-build-apk [PROJECT_DIR] [OPTIONS]
+
+Build an Android APK directly on the Mac Pro terminal and optionally install it
+into Waydroid. Supports both custom build_apk.sh projects (such as Cylintlyne 99's
+android/ folder) and standard Gradle Android projects (./gradlew).
+
+Options:
+  --variant <debug|release>   Build variant for Gradle projects (default: debug)
+  --no-install                Only build the APK; do not install into Waydroid
+  -h, --help                  Show this help
+EOF
+}
+
+POSITIONAL=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --variant) VARIANT="$2"; shift 2 ;;
+        --no-install) INSTALL_APK="false"; shift ;;
+        -h|--help) usage; exit 0 ;;
+        -*) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
+        *) POSITIONAL+=("$1"); shift ;;
+    esac
+done
+
+if [ "${#POSITIONAL[@]}" -gt 0 ]; then
+    PROJECT_DIR="${POSITIONAL[0]}"
+fi
+
+case "${VARIANT}" in
+    debug|release) ;;
+    *) echo "Invalid --variant '${VARIANT}'. Use debug or release." >&2; exit 1 ;;
+esac
+
+if [ -r /etc/profile.d/trashcan-android-sdk.sh ]; then
+    # shellcheck disable=SC1091
+    . /etc/profile.d/trashcan-android-sdk.sh
+fi
+
+if [ -z "${ANDROID_HOME:-}" ] || [ ! -d "${ANDROID_HOME}" ]; then
+    echo "Android SDK not configured at /opt/android-sdk." >&2
+    echo "Run: sudo /usr/local/bin/trashcan-android-sdk-setup" >&2
+    exit 1
+fi
+
+if ! command -v javac >/dev/null 2>&1; then
+    echo "JDK (javac) not found." >&2
+    echo "Run: sudo /usr/local/bin/trashcan-android-sdk-setup" >&2
+    exit 1
+fi
+
+if [ ! -d "${PROJECT_DIR}" ]; then
+    echo "Project directory not found: ${PROJECT_DIR}" >&2
+    exit 1
+fi
+
+PROJECT_DIR="$(cd "${PROJECT_DIR}" && pwd)"
+export ANDROID_HOME
+export ANDROID_SDK_ROOT="${ANDROID_HOME}"
+
+if [ -z "${JAVA_HOME:-}" ]; then
+    _javac_bin="$(readlink -f "$(command -v javac)" 2>/dev/null || command -v javac)"
+    export JAVA_HOME="$(dirname "$(dirname "${_javac_bin}")")"
+fi
+
+BUILD_DIR="${PROJECT_DIR}"
+echo "=== Building Android APK (${VARIANT}) ==="
+echo "Project      : ${PROJECT_DIR}"
+echo "ANDROID_HOME : ${ANDROID_HOME}"
+echo "JAVA_HOME    : ${JAVA_HOME}"
+
+if [ -f "${PROJECT_DIR}/build_apk.sh" ]; then
+    echo "[info] Detected custom build_apk.sh"
+    (cd "${PROJECT_DIR}" && bash build_apk.sh)
+elif [ -f "${PROJECT_DIR}/android/build_apk.sh" ]; then
+    echo "[info] Detected android/build_apk.sh"
+    BUILD_DIR="${PROJECT_DIR}/android"
+    (cd "${BUILD_DIR}" && bash build_apk.sh)
+elif [ -f "${PROJECT_DIR}/gradlew" ]; then
+    echo "[info] Detected Gradle project"
+    TASK="assembleDebug"
+    if [ "${VARIANT}" = "release" ]; then
+        TASK="assembleRelease"
+    fi
+    chmod +x "${PROJECT_DIR}/gradlew"
+    (cd "${PROJECT_DIR}" && ./gradlew "${TASK}")
+else
+    echo "No build_apk.sh, android/build_apk.sh, or gradlew found in ${PROJECT_DIR}." >&2
+    exit 1
+fi
+
+APK_PATH=""
+for search_dir in "${BUILD_DIR}/dist" "${BUILD_DIR}/app/build/outputs/apk" "${BUILD_DIR}"; do
+    if [ -d "${search_dir}" ]; then
+        APK_PATH="$(find "${search_dir}" -maxdepth 4 -type f -name '*.apk' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2- || true)"
+        if [ -n "${APK_PATH}" ]; then
+            break
+        fi
+    fi
+done
+
+if [ -z "${APK_PATH}" ] || [ ! -f "${APK_PATH}" ]; then
+    echo "Build completed, but no .apk artifact was found under ${BUILD_DIR}." >&2
+    exit 1
+fi
+
+echo ""
+echo "Built APK: ${APK_PATH}"
+
+if [ "${INSTALL_APK}" = "true" ]; then
+    if [ -f /var/lib/waydroid/waydroid.cfg ] && [ -x /usr/local/bin/trashcan-android-mode ]; then
+        echo "[info] Installing APK into Waydroid..."
+        /usr/local/bin/trashcan-android-mode --install-apk "${APK_PATH}"
+    else
+        echo "[info] Waydroid is not initialized yet. Once initialized, install with:"
+        echo "  /usr/local/bin/trashcan-android-mode --install-apk '${APK_PATH}'"
+    fi
+fi

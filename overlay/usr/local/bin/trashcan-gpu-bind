@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Discover the display-connected GPU (on MacPro6,1, Slot 2 / GPU B drives all
+# Thunderbolt 2 + HDMI ports while Slot 1 / GPU A is headless compute) and pin
+# both wlroots (Labwc/Cage) and Waydroid to its matching DRM render node.
+
+RUNTIME_DIR="/run/trashcan-os"
+ENV_FILE="${RUNTIME_DIR}/gpu.env"
+WAYDROID_CFG="/var/lib/waydroid/waydroid.cfg"
+WAYDROID_NODES="/var/lib/waydroid/lxc/waydroid/config_nodes"
+
+mkdir -p "${RUNTIME_DIR}"
+
+selected_card=""
+selected_render=""
+selected_pci=""
+selected_reason="fallback"
+
+find_render_for_card() {
+    local card_path="$1"
+    local pci_dev
+    pci_dev="$(readlink -f "${card_path}/device" 2>/dev/null || true)"
+    [ -n "${pci_dev}" ] || return 1
+
+    local r
+    for r in /sys/class/drm/renderD*; do
+        [ -e "${r}" ] || continue
+        local r_pci
+        r_pci="$(readlink -f "${r}/device" 2>/dev/null || true)"
+        if [ "${r_pci}" = "${pci_dev}" ]; then
+            echo "/dev/dri/$(basename "${r}")"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Pass 1: find card with an actively connected display output
+for card_sys in /sys/class/drm/card[0-9]*; do
+    [ -d "${card_sys}" ] || continue
+    card_name="$(basename "${card_sys}")"
+    case "${card_name}" in
+        *-*) continue ;;
+    esac
+
+    for status_file in "${card_sys}/${card_name}-"*/status; do
+        [ -f "${status_file}" ] || continue
+        if grep -qx "connected" "${status_file}" 2>/dev/null; then
+            selected_card="/dev/dri/${card_name}"
+            selected_pci="$(basename "$(readlink -f "${card_sys}/device" 2>/dev/null || echo unknown)")"
+            selected_render="$(find_render_for_card "${card_sys}" || true)"
+            selected_reason="connected-output:$(basename "$(dirname "${status_file}")")"
+            break 2
+        fi
+    done
+done
+
+# Pass 2: fallback for headless SSH boot
+if [ -z "${selected_card}" ]; then
+    for card_sys in /sys/class/drm/card[0-9]*; do
+        [ -d "${card_sys}" ] || continue
+        card_name="$(basename "${card_sys}")"
+        case "${card_name}" in
+            *-*) continue ;;
+        esac
+        selected_card="/dev/dri/${card_name}"
+        selected_pci="$(basename "$(readlink -f "${card_sys}/device" 2>/dev/null || echo unknown)")"
+        selected_render="$(find_render_for_card "${card_sys}" || true)"
+        selected_reason="headless-first-card"
+        break
+    done
+fi
+
+# Pass 3: fallback render node if sysfs match did not yield one
+if [ -z "${selected_render}" ] && [ -e /dev/dri/renderD128 ]; then
+    selected_render="/dev/dri/renderD128"
+fi
+
+cat > "${ENV_FILE}" <<EOF
+TRASHCAN_DRM_CARD="${selected_card}"
+TRASHCAN_DRM_RENDER="${selected_render}"
+TRASHCAN_PCI_ADDR="${selected_pci}"
+TRASHCAN_GPU_REASON="${selected_reason}"
+WLR_DRM_DEVICES="${selected_card}"
+EOF
+chmod 0644 "${ENV_FILE}"
+
+echo "[trashcan-gpu-bind] card=${selected_card:-none} render=${selected_render:-none} pci=${selected_pci:-none} reason=${selected_reason}"
+
+# Update Waydroid config & LXC render node binding if Waydroid is initialized
+if [ -n "${selected_render}" ] && [ -f "${WAYDROID_CFG}" ]; then
+    python3 - "${WAYDROID_CFG}" "${selected_render}" <<'PYEOF'
+import configparser
+import sys
+
+cfg_path, render_node = sys.argv[1], sys.argv[2]
+cfg = configparser.ConfigParser()
+cfg.optionxform = str
+cfg.read(cfg_path)
+if not cfg.has_section("waydroid"):
+    cfg.add_section("waydroid")
+if cfg.get("waydroid", "drm_device", fallback="") != render_node:
+    cfg.set("waydroid", "drm_device", render_node)
+    with open(cfg_path, "w", encoding="utf-8") as fh:
+        cfg.write(fh)
+    print(f"[trashcan-gpu-bind] Updated {cfg_path} drm_device={render_node}")
+PYEOF
+fi
+
+if [ -n "${selected_render}" ] && [ -f "${WAYDROID_NODES}" ]; then
+    python3 - "${WAYDROID_NODES}" "${selected_render}" <<'PYEOF'
+import re
+import sys
+
+nodes_path, render_node = sys.argv[1], sys.argv[2]
+target_line = f"lxc.mount.entry = {render_node} dev/dri/renderD128 none bind,create=file,optional 0 0"
+with open(nodes_path, "r", encoding="utf-8") as fh:
+    lines = fh.read().splitlines()
+
+new_lines = []
+replaced = False
+for line in lines:
+    if re.search(r"^\s*lxc\.mount\.entry\s*=\s*/dev/dri/renderD\d+\s+dev/dri/renderD\d+", line):
+        if not replaced:
+            new_lines.append(target_line)
+            replaced = True
+    else:
+        new_lines.append(line)
+
+if not replaced:
+    new_lines.append(target_line)
+
+content = "\n".join(new_lines) + "\n"
+with open(nodes_path, "r", encoding="utf-8") as fh:
+    old = fh.read()
+if content != old:
+    with open(nodes_path, "w", encoding="utf-8") as fh:
+        fh.write(content)
+    print(f"[trashcan-gpu-bind] Updated {nodes_path} -> {render_node}")
+PYEOF
+fi

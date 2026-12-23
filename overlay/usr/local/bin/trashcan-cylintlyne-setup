@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -x /opt/trashcan-os/scripts/setup-cylintlyne-worker.sh ]; then
+    exec /opt/trashcan-os/scripts/setup-cylintlyne-worker.sh "$@"
+fi
+
+echo "setup-cylintlyne-worker.sh not found at /opt/trashcan-os/scripts/setup-cylintlyne-worker.sh" >&2
+exit 1

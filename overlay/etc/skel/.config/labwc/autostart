@@ -1,0 +1,24 @@
+# Labwc autostart for TrashCan OS Desktop Mode
+
+# Wallpaper (solid dark slate — zero RAM overhead)
+swaybg -c '#0d1117' >/dev/null 2>&1 &
+
+# Panel / taskbar
+waybar >/dev/null 2>&1 &
+
+# Notifications
+mako >/dev/null 2>&1 &
+
+# System tray applets for networking & bluetooth
+nm-applet --indicator >/dev/null 2>&1 &
+blueman-applet >/dev/null 2>&1 &
+
+# Start Waydroid session in the background if initialized
+if command -v waydroid >/dev/null 2>&1 && [ -f /var/lib/waydroid/waydroid.cfg ]; then
+    (
+        sleep 2
+        if ! waydroid status 2>/dev/null | grep -q 'Session:[[:space:]]*RUNNING'; then
+            waydroid session start >/tmp/waydroid-session.log 2>&1 &
+        fi
+    ) &
+fi

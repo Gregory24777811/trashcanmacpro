@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+WORKER_DIR="/opt/cylintlyne-worker"
+WORKER_HOST="${WORKER_HOST:-0.0.0.0}"
+WORKER_PORT="${WORKER_PORT:-7861}"
+
+if [ ! -f "${WORKER_DIR}/worker_node.py" ]; then
+    echo "Cylintlyne 99 worker_node.py not found in ${WORKER_DIR}." >&2
+    exit 1
+fi
+
+PYTHON_BIN="${WORKER_DIR}/venv/bin/python3"
+if [ ! -x "${PYTHON_BIN}" ]; then
+    PYTHON_BIN="$(command -v python3)"
+fi
+
+cd "${WORKER_DIR}"
+exec "${PYTHON_BIN}" "${WORKER_DIR}/worker_node.py" --host "${WORKER_HOST}" --port "${WORKER_PORT}"

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Android Dedicated Mode
+Comment=Toggle fullscreen Waydroid Android interface
+Exec=/usr/local/bin/trashcan-android-mode --fullscreen
+Icon=applications-system
+Terminal=false
+Type=Application
+Categories=System;Utility;
