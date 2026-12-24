@@ -99,7 +99,7 @@ fi
 
 cleanup() {
     set +e
-    for d in boot/efi dev/pts dev proc sys run; do
+    for d in boot/efi dev/pts dev proc sys/firmware/efi/efivars sys run; do
         mountpoint -q "${MNT}/${d}" && umount -lf "${MNT}/${d}"
     done
     mountpoint -q "${MNT}" && umount -lf "${MNT}"
@@ -162,6 +162,9 @@ mount --bind /dev "${MNT}/dev"
 mount --bind /dev/pts "${MNT}/dev/pts"
 mount --bind /proc "${MNT}/proc"
 mount --bind /sys "${MNT}/sys"
+if [ -d /sys/firmware/efi/efivars ] && mountpoint -q /sys/firmware/efi/efivars; then
+    mount --bind /sys/firmware/efi/efivars "${MNT}/sys/firmware/efi/efivars"
+fi
 mount --bind /run "${MNT}/run"
 
 chroot "${MNT}" env CMDLINE_EXTRA="${KERNEL_CMDLINE_EXTRA:-}" bash -s <<'CHROOT_EOF'
@@ -201,15 +204,15 @@ with open(path, "w", encoding="utf-8") as fh:
 PYEOF
 fi
 
-# Standard UEFI entry + --removable (EFI/BOOT/BOOTX64.EFI) for Apple MacPro6,1 firmware
-grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=trashcanos --recheck
-grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --recheck
+# Standard UEFI entry (best-effort on Apple NVRAM) + --removable --no-nvram (EFI/BOOT/BOOTX64.EFI) for MacPro6,1
+grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=trashcanos --recheck || true
+grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram --recheck
 update-grub
 update-initramfs -u -k all
 
 # Re-enable key services on the installed system (preserving SSH/Wi-Fi remote access)
 systemctl set-default graphical.target || true
-systemctl enable trashcan-gpu-bind.service seatd.service NetworkManager.service avahi-daemon.service lightdm.service cylintlyne-worker.service || true
+systemctl enable trashcan-gpu-bind.service trashcan-ssh-ready.service seatd.service NetworkManager.service avahi-daemon.service lightdm.service cylintlyne-worker.service || true
 systemctl enable ssh.service || systemctl enable sshd.service || true
 if [ -f /etc/mbpfan.conf ]; then
     systemctl enable mbpfan.service || true

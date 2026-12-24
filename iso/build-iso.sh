@@ -153,6 +153,16 @@ cp -a "${REPO_ROOT}/profiles" config/includes.chroot/opt/trashcan-os/
 chmod +x config/includes.chroot/usr/local/bin/trashcan-* \
          config/includes.chroot/opt/trashcan-os/scripts/*.sh
 chmod 0644 config/includes.chroot/etc/profile.d/trashcan-android-sdk.sh
+if [ -f config/includes.chroot/etc/ssh/authorized_keys_trashcan ]; then
+    chmod 0644 config/includes.chroot/etc/ssh/authorized_keys_trashcan
+fi
+if [ -f config/includes.chroot/etc/ssh/sshd_config.d/00-trashcan.conf ]; then
+    chmod 0644 config/includes.chroot/etc/ssh/sshd_config.d/00-trashcan.conf
+fi
+if [ -d config/includes.chroot/etc/skel/.ssh ]; then
+    chmod 0700 config/includes.chroot/etc/skel/.ssh
+    chmod 0600 config/includes.chroot/etc/skel/.ssh/authorized_keys
+fi
 
 if [ "${ENABLE_AMDGPU_MODPROBE:-false}" != "true" ]; then
     rm -f config/includes.chroot/etc/modprobe.d/amdgpu-d700.conf
@@ -223,6 +233,11 @@ for dir in labwc waybar fuzzel; do
 done
 chown -R "${LIVE_USER}:${LIVE_USER}" "${USER_HOME}/.config"
 
+if [ -f /etc/ssh/authorized_keys_trashcan ]; then
+    install -d -m 700 -o "${LIVE_USER}" -g "${LIVE_USER}" "${USER_HOME}/.ssh"
+    install -m 600 -o "${LIVE_USER}" -g "${LIVE_USER}" /etc/ssh/authorized_keys_trashcan "${USER_HOME}/.ssh/authorized_keys"
+fi
+
 if [ -n "${SSH_PUBLIC_KEY:-}" ]; then
     install -d -m 700 -o "${LIVE_USER}" -g "${LIVE_USER}" "${USER_HOME}/.ssh"
     echo "${SSH_PUBLIC_KEY}" >> "${USER_HOME}/.ssh/authorized_keys"
@@ -236,8 +251,12 @@ if command -v dkms >/dev/null 2>&1; then
 fi
 update-initramfs -u -k all || true
 
+# Prepare SSH runtime dir and host keys for self-test and first boot
+install -d -m 0755 /run/sshd
+ssh-keygen -A >/dev/null 2>&1 || true
+
 systemctl set-default graphical.target
-systemctl enable trashcan-gpu-bind.service seatd.service NetworkManager.service bluetooth.service avahi-daemon.service lightdm.service cylintlyne-worker.service
+systemctl enable trashcan-gpu-bind.service trashcan-ssh-ready.service seatd.service NetworkManager.service bluetooth.service avahi-daemon.service lightdm.service cylintlyne-worker.service
 systemctl enable ssh.service || systemctl enable sshd.service || true
 if [ -f /etc/mbpfan.conf ]; then
     systemctl enable mbpfan.service || true
@@ -273,7 +292,17 @@ if [ "$(systemctl is-enabled lightdm.service 2>/dev/null || true)" != "enabled" 
     echo "[SELF-TEST FAIL] lightdm.service is not enabled" >&2
     exit 1
 fi
-echo "[SELF-TEST OK] LightDM, Wayland sessions, core binaries, and firmware verified."
+if [ "$(systemctl is-enabled trashcan-ssh-ready.service 2>/dev/null || true)" != "enabled" ]; then
+    echo "[SELF-TEST FAIL] trashcan-ssh-ready.service is not enabled" >&2
+    exit 1
+fi
+sshd -t
+SSHD_EFFECTIVE="$(sshd -T)"
+echo "${SSHD_EFFECTIVE}" | grep -qx 'pubkeyauthentication yes' || { echo "[SELF-TEST FAIL] pubkeyauthentication is not yes" >&2; exit 1; }
+echo "${SSHD_EFFECTIVE}" | grep -qx 'passwordauthentication yes' || { echo "[SELF-TEST FAIL] passwordauthentication is not yes" >&2; exit 1; }
+echo "${SSHD_EFFECTIVE}" | grep -F '/etc/ssh/authorized_keys_%u' >/dev/null || { echo "[SELF-TEST FAIL] authorizedkeysfile missing /etc/ssh/authorized_keys_%u" >&2; exit 1; }
+grep -q '^ssh-ed25519 ' /etc/ssh/authorized_keys_trashcan || { echo "[SELF-TEST FAIL] /etc/ssh/authorized_keys_trashcan missing ssh-ed25519 key" >&2; exit 1; }
+echo "[SELF-TEST OK] LightDM, Wayland sessions, SSH key/config, core binaries, and firmware verified."
 HOOK_EOF
 chmod +x config/hooks/live/0100-trashcan-setup.hook.chroot
 

@@ -25,11 +25,15 @@ EXPECTED_FILES = [
     "overlay/etc/modprobe.d/broadcom-blacklist.conf",
     "overlay/etc/modules-load.d/trashcan-os.conf",
     "overlay/etc/mbpfan.conf",
+    "overlay/etc/ssh/sshd_config.d/00-trashcan.conf",
+    "overlay/etc/ssh/authorized_keys_trashcan",
+    "overlay/etc/skel/.ssh/authorized_keys",
     "overlay/etc/lightdm/lightdm.conf.d/50-trashcan-os.conf",
     "overlay/etc/lightdm/lightdm-gtk-greeter.conf",
     "overlay/usr/share/wayland-sessions/trashcan-desktop.desktop",
     "overlay/usr/share/wayland-sessions/trashcan-dedicated.desktop",
     "overlay/etc/systemd/system/trashcan-gpu-bind.service",
+    "overlay/etc/systemd/system/trashcan-ssh-ready.service",
     "overlay/etc/systemd/system/trashcan-firstboot-wifi.service",
     "overlay/etc/systemd/system/cylintlyne-worker.service",
     "overlay/etc/profile.d/trashcan-android-sdk.sh",
@@ -44,6 +48,7 @@ EXPECTED_FILES = [
     "overlay/usr/share/applications/trashcan-diagnostics.desktop",
     "overlay/usr/share/applications/trashcan-install-ssd.desktop",
     "overlay/usr/local/bin/trashcan-gpu-bind",
+    "overlay/usr/local/bin/trashcan-ssh-ready",
     "overlay/usr/local/bin/trashcan-session-desktop",
     "overlay/usr/local/bin/trashcan-session-dedicated",
     "overlay/usr/local/bin/trashcan-waydroid-fullui",
@@ -87,6 +92,8 @@ LF_EXTENSIONS = {
 LF_EXACT = {
     "overlay/etc/skel/.config/labwc/autostart",
     "overlay/etc/skel/.config/waybar/config",
+    "overlay/etc/ssh/authorized_keys_trashcan",
+    "overlay/etc/skel/.ssh/authorized_keys",
     "iso/Dockerfile",
 }
 
@@ -141,6 +148,7 @@ def check_syntax(errors: list[str]) -> None:
         "overlay/usr/share/wayland-sessions/trashcan-dedicated.desktop",
         "overlay/etc/skel/.config/fuzzel/fuzzel.ini",
         "overlay/etc/systemd/system/trashcan-gpu-bind.service",
+        "overlay/etc/systemd/system/trashcan-ssh-ready.service",
         "overlay/etc/systemd/system/trashcan-firstboot-wifi.service",
         "overlay/etc/systemd/system/cylintlyne-worker.service",
         "overlay/usr/share/applications/trashcan-dedicated-mode.desktop",
@@ -166,6 +174,7 @@ def check_cross_references(errors: list[str]) -> None:
         ROOT / "overlay/usr/share/wayland-sessions/trashcan-desktop.desktop",
         ROOT / "overlay/usr/share/wayland-sessions/trashcan-dedicated.desktop",
         ROOT / "overlay/etc/systemd/system/trashcan-gpu-bind.service",
+        ROOT / "overlay/etc/systemd/system/trashcan-ssh-ready.service",
         ROOT / "overlay/etc/systemd/system/trashcan-firstboot-wifi.service",
         ROOT / "overlay/etc/systemd/system/cylintlyne-worker.service",
         ROOT / "overlay/etc/skel/.config/labwc/rc.xml",
@@ -285,7 +294,7 @@ def check_workflow_and_livebuild(errors: list[str]) -> None:
         fail(errors, "iso/build-iso.sh still contains singular '--architecture amd64'")
     if '--bootloaders "grub-pc,grub-efi"' not in build_iso_text:
         fail(errors, "iso/build-iso.sh should pass '--bootloaders \"grub-pc,grub-efi\"'")
-    for required in ("nottyautologin", "libpam-systemd", "lightdm", "dbus-user-session", "seatd"):
+    for required in ("nottyautologin", "libpam-systemd", "lightdm", "dbus-user-session", "seatd", "sshd -t"):
         if required not in build_iso_text:
             fail(errors, f"iso/build-iso.sh missing required live desktop token: {required}")
     print("[OK] Validated GitHub Actions workflow and live-build flags")

@@ -1,0 +1,12 @@
+[Unit]
+Description=TrashCan OS SSH Runtime Directory and Key Guard
+After=local-fs.target
+Before=ssh.service sshd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/trashcan-ssh-ready
+
+[Install]
+WantedBy=multi-user.target

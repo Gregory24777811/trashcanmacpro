@@ -271,7 +271,7 @@ fi
 # 8. Enable core systemd services
 run systemctl daemon-reload
 run systemctl set-default graphical.target
-for svc in trashcan-gpu-bind.service seatd.service NetworkManager.service bluetooth.service avahi-daemon.service lightdm.service cylintlyne-worker.service; do
+for svc in trashcan-gpu-bind.service trashcan-ssh-ready.service seatd.service NetworkManager.service bluetooth.service avahi-daemon.service lightdm.service cylintlyne-worker.service; do
     run systemctl enable "${svc}"
 done
 run systemctl enable ssh.service || run systemctl enable sshd.service || true

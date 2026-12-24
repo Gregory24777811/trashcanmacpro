@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Guarantee SSH runtime dir, host keys, and authorized_keys permissions before sshd starts
+install -d -m 0755 /run/sshd
+
+if ! ls /etc/ssh/ssh_host_*_key >/dev/null 2>&1; then
+    ssh-keygen -A >/dev/null 2>&1 || true
+fi
+
+if [ -f /etc/ssh/authorized_keys_trashcan ]; then
+    chown root:root /etc/ssh/authorized_keys_trashcan
+    chmod 0644 /etc/ssh/authorized_keys_trashcan
+fi
+
+if [ -d /home/trashcan ]; then
+    install -d -m 0700 -o trashcan -g trashcan /home/trashcan/.ssh
+    if [ -f /etc/ssh/authorized_keys_trashcan ] && [ ! -f /home/trashcan/.ssh/authorized_keys ]; then
+        install -m 0600 -o trashcan -g trashcan /etc/ssh/authorized_keys_trashcan /home/trashcan/.ssh/authorized_keys
+    elif [ -f /home/trashcan/.ssh/authorized_keys ]; then
+        chown trashcan:trashcan /home/trashcan/.ssh/authorized_keys
+        chmod 0600 /home/trashcan/.ssh/authorized_keys
+    fi
+fi
